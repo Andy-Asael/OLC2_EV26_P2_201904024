@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es-GT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17392d">
+  <title>AgroMind · Simulador de riego</title>
+  <link rel="stylesheet" href="/agromind.css">
+  <script type="module" src="/agromind.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>AgroMind</div>
+      <nav class="navigation" aria-label="Vistas">
+        <button type="button" data-view="simulation" aria-controls="simulation" aria-pressed="true">Simulación</button>
+        <button type="button" data-view="training" aria-controls="training" aria-pressed="false">Entrenamiento</button>
+        <button type="button" data-view="evaluation" aria-controls="evaluation" aria-pressed="false">Evaluación</button>
+      </nav>
+      <button type="button" class="button button-header" id="load-model" disabled>Cargar modelo</button>
+      <input type="file" id="model-file" accept=".json,application/json" aria-label="Seleccionar tabla Q en JSON" hidden>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <section id="simulation" aria-labelledby="simulation-title">
+      <div class="page-heading">
+        <div>
+          <h1 id="simulation-title">Simulación de riego</h1>
+          <p class="subtitle" id="season-description">Cargando parcela…</p>
+        </div>
+        <span id="season-status" class="status"><span class="status-dot"></span><span id="season-status-text">Preparando</span></span>
+      </div>
+
+      <form id="season-form" class="surface toolbar">
+        <label class="agent-field">Agente
+          <select id="season-agent">
+            <option value="q-learning">Q-Learning</option>
+            <option value="sarsa">SARSA</option>
+            <option value="aleatorio">Aleatorio</option>
+            <option value="fijo">Riego fijo</option>
+            <option value="umbral">Riego por umbral</option>
+          </select>
+        </label>
+        <label class="seed-field">Semilla climática
+          <input id="season-seed" type="number" step="1" value="123456" required>
+        </label>
+        <div class="toolbar-actions">
+          <button id="restart-season" class="button button-quiet" type="submit" disabled>Reiniciar</button>
+          <button id="finish-season" class="button button-outline" type="button" disabled>Temporada completa</button>
+          <button id="next-day" class="button button-primary" type="button" disabled>Siguiente día <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+      <p class="hint" id="restart-hint" hidden>Reiniciá la temporada para aplicar el agente o la semilla elegidos.</p>
+
+      <div class="simulation-grid">
+        <article class="surface field-panel">
+          <div class="panel-head">
+            <h2>Parcela de papa</h2>
+            <span class="weather" id="current-weather">—</span>
+          </div>
+          <canvas id="parcel" width="820" height="375" role="img" aria-label="Parcela virtual de papa">La humedad, el crecimiento y el clima también aparecen en los indicadores.</canvas>
+          <dl class="field-facts">
+            <div><dt>Fase</dt><dd id="current-phase">—</dd></div>
+            <div><dt>Último riego</dt><dd id="last-action">—</dd></div>
+            <div><dt>Última recompensa</dt><dd id="last-reward">—</dd></div>
+          </dl>
+        </article>
+
+        <article class="surface metrics-panel">
+          <div class="panel-head"><h2>Indicadores</h2><span id="day-label" class="day-label">Día 1 de 90</span></div>
+          <div class="metrics">
+            <div class="metric">
+              <div class="metric-label"><label for="humidity-progress">Humedad</label><strong id="humidity-value">50 %</strong></div>
+              <progress id="humidity-progress" class="humidity" max="100" value="50"></progress>
+            </div>
+            <div class="metric">
+              <div class="metric-label"><label for="health-progress">Salud</label><strong id="health-value">80 %</strong></div>
+              <progress id="health-progress" max="100" value="80"></progress>
+            </div>
+            <div class="metric">
+              <div class="metric-label"><label for="growth-progress">Crecimiento</label><strong id="growth-value">0 / 180</strong></div>
+              <progress id="growth-progress" class="growth" max="180" value="0"></progress>
+            </div>
+          </div>
+          <dl class="metric-pair">
+            <div><dt>Riego acumulado</dt><dd id="water-value">0 <small>mm</small></dd></div>
+            <div><dt>Recompensa total</dt><dd id="reward-value">0</dd></div>
+          </dl>
+          <p class="metric-note"><span>Días con humedad óptima</span><strong id="optimal-days">0</strong></p>
+        </article>
+      </div>
+
+      <article class="surface trace-panel">
+        <div class="panel-head"><h2>Registro diario</h2>
+          <a id="trace-download" class="button button-outline" href="/api/season.csv" download hidden>Exportar CSV</a>
+        </div>
+        <p id="trace-empty" class="empty">Avanzá un día para registrar la primera decisión.</p>
+        <div class="table-scroll trace-scroll" id="trace-scroll" hidden>
+          <table>
+            <thead><tr><th scope="col">Día</th><th scope="col">Clima</th><th scope="col">Riego</th>
+              <th scope="col">Humedad</th><th scope="col">Salud</th><th scope="col">Crecimiento</th><th scope="col">Recompensa</th></tr></thead>
+            <tbody id="trace-rows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="training" aria-labelledby="training-title" hidden>
+      <div class="page-heading"><div><h1 id="training-title">Entrenamiento</h1><p class="subtitle">Configurá la exploración y guardá la tabla Q para usarla en otras temporadas.</p></div></div>
+      <div class="training-grid">
+        <article class="surface">
+          <div class="panel-head"><h2>Configuración del agente</h2></div>
+          <form id="training-form">
+            <fieldset id="training-inputs" class="training-fields">
+              <label>Algoritmo<select name="algorithm"><option value="q-learning">Q-Learning</option><option value="sarsa">SARSA</option></select></label>
+              <label>Episodios<input name="episodes" type="number" min="2000" max="100000" step="1" value="2000" required></label>
+              <label>Semilla del agente<input name="agent_seed" type="number" step="1" value="42" required></label>
+              <label>Tasa de aprendizaje α<input name="alpha" type="number" min="0" max="1" step="any" value="0.1" required></label>
+              <label>Factor de descuento γ<input name="gamma" type="number" min="0" max="1" step="any" value="0.95" required></label>
+              <label>ε inicial<input name="epsilon_start" type="number" min="0" max="1" step="any" value="1" required></label>
+              <label>ε mínimo<input name="epsilon_min" type="number" min="0" max="1" step="any" value="0.05" required></label>
+              <label>Decaimiento de ε<input name="epsilon_decay" type="number" min="0" max="1" step="any" value="0.995" required></label>
+            </fieldset>
+            <button id="train-submit" class="button button-primary" type="submit" disabled>Iniciar entrenamiento</button>
+          </form>
+        </article>
+        <article class="surface training-progress">
+          <div class="panel-head"><h2>Progreso</h2><strong id="training-percent" class="percent">0 %</strong></div>
+          <progress id="training-progress" aria-label="Progreso del entrenamiento" max="100" value="0"></progress>
+          <p id="training-status" class="subtitle" aria-live="polite">Seleccioná una configuración para entrenar.</p>
+          <dl class="metric-pair">
+            <div><dt>ε del episodio</dt><dd id="training-epsilon">—</dd></div>
+            <div><dt>Última recompensa</dt><dd id="training-reward">—</dd></div>
+          </dl>
+          <div class="download-row" id="training-downloads" hidden>
+            <a class="button button-outline" href="/api/training/model.json" download>Descargar tabla Q</a>
+            <a class="button button-outline" href="/api/training/episodes.csv" download>Descargar CSV</a>
+          </div>
+        </article>
+      </div>
+      <article class="surface model-panel">
+        <div class="panel-head"><h2>Modelos disponibles</h2></div>
+        <dl class="models" id="model-list"></dl>
+      </article>
+    </section>
+
+    <section id="evaluation" aria-labelledby="evaluation-title" hidden>
+      <div class="page-heading">
+        <div><h1 id="evaluation-title">Prueba comparativa</h1><p class="subtitle">Cinco agentes en las mismas 100 temporadas. Semillas 200000 a 200099.</p></div>
+        <button id="evaluate-agents" class="button button-primary" type="button" disabled>Evaluar cinco agentes</button>
+      </div>
+      <p id="evaluation-help" class="empty surface" role="status">Ejecutá la comparación para ver las métricas.</p>
+      <div id="evaluation-results" hidden>
+        <div class="surface chart-panel">
+          <div class="panel-head">
+            <h2>Métricas de prueba</h2>
+            <label class="metric-select">Métrica
+              <select id="evaluation-metric">
+                <option value="mean_reward">Recompensa</option>
+                <option value="mean_growth">Crecimiento</option>
+                <option value="mean_health">Salud</option>
+                <option value="mean_water_mm">Riego</option>
+                <option value="survival_pct">Supervivencia</option>
+                <option value="mean_optimal_days">Días óptimos</option>
+              </select>
+            </label>
+          </div>
+          <ol id="evaluation-bars" class="chart-bars" aria-label="Comparación visual de agentes"></ol>
+        </div>
+        <article class="surface trace-panel">
+          <div class="panel-head"><h2>Promedios por agente</h2></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">Agente</th><th scope="col">Recompensa</th><th scope="col">Crecimiento</th>
+                <th scope="col">Salud</th><th scope="col">Riego (mm)</th><th scope="col">Supervivencia</th><th scope="col">Días óptimos</th></tr></thead>
+              <tbody id="evaluation-rows"></tbody>
+            </table>
+          </div>
+          <div class="download-row">
+            <a class="button button-outline" href="/api/evaluation/summary.csv" download>Resumen CSV</a>
+            <a class="button button-outline" href="/api/evaluation/seasons.csv" download>Temporadas CSV</a>
+            <a class="button button-outline" href="/api/evaluation/chart.pdf" download>Gráficas PDF</a>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

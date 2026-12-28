@@ -15,20 +15,25 @@ MODEL_SCHEMA = {
 }
 
 
-def save_agent(path: Path, agent: TrainedAgent) -> None:
+def agent_json(agent: TrainedAgent) -> str:
     data = {
         **MODEL_SCHEMA,
         "config": asdict(agent.config),
         "q_values": agent.table.to_rows(),
     }
-    contents = json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2)
-    path.write_text(contents + "\n", encoding="utf-8", newline="\n")
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
+
+
+def save_agent(path: Path, agent: TrainedAgent) -> None:
+    path.write_text(agent_json(agent), encoding="utf-8", newline="\n")
 
 
 def load_agent(path: Path) -> TrainedAgent:
     with path.open(encoding="utf-8") as file:
-        data = json.load(file)
+        return decode_agent(json.load(file))
 
+
+def decode_agent(data: object) -> TrainedAgent:
     if not isinstance(data, dict) or any(
         data.get(field) != expected for field, expected in MODEL_SCHEMA.items()
     ):

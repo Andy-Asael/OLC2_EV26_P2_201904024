@@ -156,7 +156,7 @@ def save_validation_chart(path: Path, experiment: Experiment) -> None:
     renderPDF.drawToFile(drawing, str(path), title="AgroMind - Validación")
 
 
-def save_comparison_chart(path: Path, evaluations: tuple[Evaluation, ...]) -> None:
+def _comparison_chart(evaluations: tuple[Evaluation, ...]) -> Drawing:
     drawing = _page(
         1080, 515, "Comparación de los cinco agentes",
         "Promedios por agente en las 100 temporadas de prueba con semillas comunes 200000 a 200099.",
@@ -218,4 +218,12 @@ def save_comparison_chart(path: Path, evaluations: tuple[Evaluation, ...]) -> No
                 )
             )
 
-    renderPDF.drawToFile(drawing, str(path), title="AgroMind - Prueba final")
+    return drawing
+
+
+def save_comparison_chart(path: Path, evaluations: tuple[Evaluation, ...]) -> None:
+    renderPDF.drawToFile(_comparison_chart(evaluations), str(path), title="AgroMind - Prueba final")
+
+
+def comparison_pdf(evaluations: tuple[Evaluation, ...]) -> bytes:
+    return renderPDF.drawToString(_comparison_chart(evaluations), title="AgroMind - Prueba final")

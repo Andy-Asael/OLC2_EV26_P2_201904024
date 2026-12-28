@@ -6,6 +6,26 @@ Simulador local de riego para un cultivo virtual de papa. Proyecto 2 de Organiza
 
 Python 3.10 o posterior. El simulador y el entrenamiento usan la biblioteca estándar. Las gráficas en PDF usan ReportLab.
 
+## Aplicación local
+
+Instalá las dependencias y abrí AgroMind desde la raíz del repositorio.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m agromind web
+```
+
+Abrí [http://127.0.0.1:8000](http://127.0.0.1:8000). La vista **Simulación** carga los modelos de la entrega y permite avanzar por día o completar una temporada. El botón **Exportar CSV** descarga la traza diaria con estado, clima, riego, resultados y condición terminal.
+
+En **Entrenamiento** podés ajustar los hiperparámetros, ver el progreso y descargar el JSON y el CSV. Usá **Cargar modelo** para reemplazar la tabla Q de un agente en la aplicación. Reiniciá una temporada para aplicar la política recién cargada o entrenada.
+
+En **Evaluación** podés comparar los cinco agentes con las 100 semillas de prueba y descargar el resumen, el detalle de temporadas y las gráficas. Los archivos de la interfaz se descargan desde el navegador. Para usar otro puerto, ejecutá `python -m agromind web --port 8001`.
+
+| Manual | Contenido |
+| --- | --- |
+| [Manual_Tecnico_AgroMind.pdf](docs/Manual_Tecnico_AgroMind.pdf) | Arquitectura, ecuaciones, agentes, pruebas, resultados y gráficas. |
+| [Manual_Usuario_AgroMind.pdf](docs/Manual_Usuario_AgroMind.pdf) | Instalación, simulación, entrenamiento, carga y evaluación. |
+
 ## Verificar el simulador
 
 Ejecutá este comando desde la raíz del repositorio.

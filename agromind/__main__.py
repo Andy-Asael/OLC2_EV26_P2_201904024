@@ -85,6 +85,12 @@ def _evaluate_command(args: argparse.Namespace) -> None:
     print(f"Comparación guardada en {args.output}")
 
 
+def _web_command(args: argparse.Namespace) -> None:
+    from agromind.web import serve
+
+    serve(args.port)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m agromind", description="Simulador de riego.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -120,6 +126,10 @@ def main() -> None:
     evaluate_parser.add_argument("--sarsa", type=Path, default=Path("evidencia/modelos/sarsa.json"))
     evaluate_parser.add_argument("--output", type=Path, default=Path("salidas/evaluacion"))
     evaluate_parser.set_defaults(handler=_evaluate_command)
+
+    web_parser = commands.add_parser("web", help="Abrir la interfaz local en el navegador.")
+    web_parser.add_argument("--port", type=int, default=8000)
+    web_parser.set_defaults(handler=_web_command)
 
     args = parser.parse_args()
     try:

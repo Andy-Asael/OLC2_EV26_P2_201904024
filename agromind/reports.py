@@ -3,12 +3,15 @@
 import csv
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, fields
+from io import StringIO
 from pathlib import Path
 from shutil import rmtree
+from typing import TextIO
 from uuid import uuid4
 
 from agromind.environment import SeasonMetrics
+from agromind.evaluation import Evaluation, EvaluationSummary
 from agromind.learning import TrainingConfig, TrainingRun
 from agromind.persistence import save_agent
 
@@ -52,9 +55,40 @@ def write_csv(
     path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, str | int | float]]
 ) -> None:
     with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=columns, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+        _write_rows(file, columns, rows)
+
+
+def csv_bytes(columns: Sequence[str], rows: Iterable[Mapping[str, str | int | float]]) -> bytes:
+    with StringIO(newline="") as buffer:
+        _write_rows(buffer, columns, rows)
+        return buffer.getvalue().encode("utf-8")
+
+
+def _write_rows(
+    stream: TextIO, columns: Sequence[str], rows: Iterable[Mapping[str, str | int | float]]
+) -> None:
+    writer = csv.DictWriter(stream, fieldnames=columns, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+
+
+SUMMARY_FIELDS = tuple(field.name for field in fields(EvaluationSummary))
+EVALUATION_SUMMARY_FIELDS = ("agent", *SUMMARY_FIELDS)
+EVALUATION_SEASON_FIELDS = ("agent", "climate_seed", *SEASON_FIELDS)
+
+
+def evaluation_summary_rows(evaluations: Iterable[Evaluation]) -> Iterator[dict]:
+    for evaluation in evaluations:
+        yield {"agent": evaluation.agent, **asdict(evaluation.summary)}
+
+
+def evaluation_season_rows(evaluations: Iterable[Evaluation]) -> Iterator[dict]:
+    for evaluation in evaluations:
+        for season in evaluation.seasons:
+            yield {
+                "agent": evaluation.agent, "climate_seed": season.climate_seed,
+                **season_metrics_row(season.metrics),
+            }
 
 
 def save_training_csv(path: Path, run: TrainingRun) -> None:

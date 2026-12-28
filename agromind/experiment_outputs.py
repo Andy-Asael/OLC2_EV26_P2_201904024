@@ -1,14 +1,19 @@
 """Informes, gráficas y modelos elegidos en el experimento."""
 
-from dataclasses import asdict, fields
+from dataclasses import asdict
 from pathlib import Path
 
 from agromind.charts import save_comparison_chart, save_training_chart, save_validation_chart
-from agromind.evaluation import Evaluation, EvaluationSummary
+from agromind.evaluation import Evaluation
 from agromind.experiments import Experiment
 from agromind.persistence import save_agent
 from agromind.reports import (
+    EVALUATION_SEASON_FIELDS,
+    EVALUATION_SUMMARY_FIELDS,
     SEASON_FIELDS,
+    SUMMARY_FIELDS,
+    evaluation_season_rows,
+    evaluation_summary_rows,
     new_output_directory,
     season_metrics_row,
     training_config_row,
@@ -17,27 +22,16 @@ from agromind.reports import (
     write_csv,
 )
 
-SUMMARY_FIELDS = tuple(field.name for field in fields(EvaluationSummary))
-
-
 def _write_comparison(staging: Path, evaluations: tuple[Evaluation, ...]) -> None:
     write_csv(
         staging / "prueba_final.csv",
-        ["agent", *SUMMARY_FIELDS],
-        ({"agent": evaluation.agent, **asdict(evaluation.summary)} for evaluation in evaluations),
+        EVALUATION_SUMMARY_FIELDS,
+        evaluation_summary_rows(evaluations),
     )
     write_csv(
         staging / "prueba_temporadas.csv",
-        ["agent", "climate_seed", *SEASON_FIELDS],
-        (
-            {
-                "agent": evaluation.agent,
-                "climate_seed": season.climate_seed,
-                **season_metrics_row(season.metrics),
-            }
-            for evaluation in evaluations
-            for season in evaluation.seasons
-        ),
+        EVALUATION_SEASON_FIELDS,
+        evaluation_season_rows(evaluations),
     )
     save_comparison_chart(staging / "graficas" / "prueba_final.pdf", evaluations)
 
