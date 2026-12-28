@@ -1,12 +1,15 @@
 """Exportaciones de los registros de AgroMind."""
 
 import csv
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from shutil import rmtree
+from uuid import uuid4
 
 from agromind.environment import SeasonMetrics
-from agromind.learning import TrainingRun
+from agromind.learning import TrainingConfig, TrainingRun
 from agromind.persistence import save_agent
 
 
@@ -22,37 +25,63 @@ def season_metrics_row(metrics: SeasonMetrics) -> dict[str, int | float]:
     }
 
 
-def save_training_csv(path: Path, run: TrainingRun) -> None:
-    config = asdict(run.agent.config)
-    config["algorithm"] = run.agent.config.algorithm.value
-    fields = [
-        *config, "episode", "climate_seed", "epsilon", *season_metrics_row(SeasonMetrics())
-    ]
+SEASON_FIELDS = tuple(season_metrics_row(SeasonMetrics()))
 
+
+def training_config_row(config: TrainingConfig) -> dict[str, str | int | float]:
+    return {**asdict(config), "algorithm": config.algorithm.value}
+
+
+def training_fields(config: TrainingConfig) -> list[str]:
+    return [*training_config_row(config), "episode", "climate_seed", "epsilon", *SEASON_FIELDS]
+
+
+def training_rows(run: TrainingRun) -> Iterator[dict[str, str | int | float]]:
+    config = training_config_row(run.agent.config)
+    for episode in run.episodes:
+        yield {
+            **config,
+            "episode": episode.number,
+            "climate_seed": episode.climate_seed,
+            "epsilon": episode.epsilon,
+            **season_metrics_row(episode.metrics),
+        }
+
+
+def write_csv(
+    path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, str | int | float]]
+) -> None:
     with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=fields)
+        writer = csv.DictWriter(file, fieldnames=columns, lineterminator="\n")
         writer.writeheader()
-        for episode in run.episodes:
-            writer.writerow(
-                {
-                    **config,
-                    "episode": episode.number,
-                    "climate_seed": episode.climate_seed,
-                    "epsilon": episode.epsilon,
-                    **season_metrics_row(episode.metrics),
-                }
-            )
+        writer.writerows(rows)
 
 
-def save_training_run(destination: Path, run: TrainingRun) -> None:
-    """Publica el modelo y su CSV juntos en una carpeta nueva."""
-    if destination.exists():
+def save_training_csv(path: Path, run: TrainingRun) -> None:
+    write_csv(path, training_fields(run.agent.config), training_rows(run))
+
+
+@contextmanager
+def new_output_directory(destination: Path) -> Iterator[Path]:
+    """Publica los archivos juntos después de escribirlos en una carpeta temporal."""
+    if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"Ya existe la carpeta {destination}. Elegí otra salida.")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=destination.parent, prefix=".agromind-") as scratch:
-        staging = Path(scratch) / "entrenamiento"
-        staging.mkdir()
+    parent = destination.parent.resolve()
+    destination = parent / destination.name
+    staging = parent / f".agromind-{uuid4().hex}"
+    # Un directorio hermano hereda los permisos del destino en Windows.
+    staging.mkdir()
+    try:
+        yield staging
+        staging.rename(destination)
+    finally:
+        if staging.is_dir() and staging.resolve() == staging:
+            rmtree(staging)
+
+
+def save_training_run(destination: Path, run: TrainingRun) -> None:
+    with new_output_directory(destination) as staging:
         save_agent(staging / "agente.json", run.agent)
         save_training_csv(staging / "entrenamiento.csv", run)
-        staging.rename(destination)

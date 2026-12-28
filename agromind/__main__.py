@@ -4,6 +4,8 @@ import argparse
 from pathlib import Path
 
 from agromind.environment import run_season
+from agromind.evaluation import AGENT_LABELS, evaluate_five_agents
+from agromind.experiments import run_experiment
 from agromind.learning import Algorithm, TrainingConfig, TrainingEpisode, train
 from agromind.persistence import load_agent
 from agromind.reports import save_training_run
@@ -48,6 +50,41 @@ def _simulate_command(args: argparse.Namespace) -> None:
     )
 
 
+def _experiment_command(args: argparse.Namespace) -> None:
+    from agromind.experiment_outputs import save_experiment
+
+    if args.output.exists():
+        raise FileExistsError(f"Ya existe la carpeta {args.output}. Elegí otra con --output.")
+
+    def progress(name: str, config: TrainingConfig) -> None:
+        print(f"Entrenando {AGENT_LABELS[config.algorithm.value]} | {name}", flush=True)
+
+    experiment = run_experiment(args.episodes, args.agent_seed, on_trial=progress)
+    save_experiment(args.output, experiment)
+    for trial in experiment.selected:
+        print(
+            f"{AGENT_LABELS[trial.algorithm.value]} | elegida {trial.configuration} | "
+            f"recompensa de validación {trial.validation.summary.mean_reward:.2f}"
+        )
+    print(f"Reportes, gráficas y modelos guardados en {args.output}")
+
+
+def _evaluate_command(args: argparse.Namespace) -> None:
+    from agromind.experiment_outputs import save_evaluation
+
+    q_learning = load_agent(args.q_learning)
+    sarsa = load_agent(args.sarsa)
+    evaluations = evaluate_five_agents(q_learning, sarsa)
+    save_evaluation(args.output, evaluations)
+    for evaluation in evaluations:
+        summary = evaluation.summary
+        print(
+            f"{AGENT_LABELS[evaluation.agent]} | recompensa {summary.mean_reward:.2f} | "
+            f"supervivencia {summary.survival_pct:.0f} %"
+        )
+    print(f"Comparación guardada en {args.output}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m agromind", description="Simulador de riego.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -69,6 +106,20 @@ def main() -> None:
     simulate_parser.add_argument("model", type=Path, help="Ruta a agente.json.")
     simulate_parser.add_argument("--seed", type=int, default=123_456)
     simulate_parser.set_defaults(handler=_simulate_command)
+
+    experiment_parser = commands.add_parser("experiment", help="Entrenar, validar y comparar.")
+    experiment_parser.add_argument("--episodes", type=int, default=defaults.episodes)
+    experiment_parser.add_argument("--agent-seed", type=int, default=defaults.agent_seed)
+    experiment_parser.add_argument("--output", type=Path, default=Path("salidas/experimento"))
+    experiment_parser.set_defaults(handler=_experiment_command)
+
+    evaluate_parser = commands.add_parser("evaluate", help="Comparar los cinco agentes.")
+    evaluate_parser.add_argument(
+        "--q-learning", type=Path, default=Path("evidencia/modelos/q-learning.json")
+    )
+    evaluate_parser.add_argument("--sarsa", type=Path, default=Path("evidencia/modelos/sarsa.json"))
+    evaluate_parser.add_argument("--output", type=Path, default=Path("salidas/evaluacion"))
+    evaluate_parser.set_defaults(handler=_evaluate_command)
 
     args = parser.parse_args()
     try:

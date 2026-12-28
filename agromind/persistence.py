@@ -22,7 +22,7 @@ def save_agent(path: Path, agent: TrainedAgent) -> None:
         "q_values": agent.table.to_rows(),
     }
     contents = json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2)
-    path.write_text(contents + "\n", encoding="utf-8")
+    path.write_text(contents + "\n", encoding="utf-8", newline="\n")
 
 
 def load_agent(path: Path) -> TrainedAgent:
