@@ -2,13 +2,16 @@
 
 import random
 from bisect import bisect_right
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum, IntEnum
 
 SEASON_DAYS = 90
 PHASE_DAYS = 30
 State = tuple[int, int, int, int]
+STATE_FIELDS = ("fase", "nivel_humedad", "clima", "nivel_salud")
+HUMIDITY_CUTS = (30, 45, 76, 86)
+HEALTH_CUTS = (25, 50, 70)
 
 
 class Weather(IntEnum):
@@ -18,6 +21,12 @@ class Weather(IntEnum):
     HEAVY_RAIN = 3
 
 
+STATE_SHAPE = (
+    SEASON_DAYS // PHASE_DAYS,
+    len(HUMIDITY_CUTS) + 1,
+    len(Weather),
+    len(HEALTH_CUTS) + 1,
+)
 WEATHER_WEIGHTS = (45, 30, 15, 10)
 WEATHER_EFFECTS = {
     Weather.SUNNY: (0, 8),
@@ -56,9 +65,12 @@ class Observation:
 
     @property
     def state(self) -> State:
-        humidity_level = bisect_right((30, 45, 76, 86), self.humidity)
-        health_level = bisect_right((25, 50, 70), self.health)
+        humidity_level = bisect_right(HUMIDITY_CUTS, self.humidity)
+        health_level = bisect_right(HEALTH_CUTS, self.health)
         return self.phase, humidity_level, int(self.weather), health_level
+
+
+Policy = Callable[[Observation], Action]
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,3 +215,9 @@ class Season:
             metrics=self._metrics,
             next_observation=self.observation,
         )
+
+def run_season(seed: int, policy: Policy) -> SeasonMetrics:
+    season = Season(seed)
+    while (observation := season.observation) is not None:
+        season.step(policy(observation))
+    return season.metrics

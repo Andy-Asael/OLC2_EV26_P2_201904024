@@ -1,0 +1,46 @@
+"""Lectura y escritura del modelo tabular de AgroMind."""
+
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+from agromind.environment import STATE_FIELDS, STATE_SHAPE
+from agromind.learning import ACTIONS, Algorithm, QTable, TrainedAgent, TrainingConfig
+
+MODEL_SCHEMA = {
+    "format_version": 1,
+    "state_fields": list(STATE_FIELDS),
+    "state_shape": list(STATE_SHAPE),
+    "actions_mm": [action.millimeters for action in ACTIONS],
+}
+
+
+def save_agent(path: Path, agent: TrainedAgent) -> None:
+    data = {
+        **MODEL_SCHEMA,
+        "config": asdict(agent.config),
+        "q_values": agent.table.to_rows(),
+    }
+    contents = json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2)
+    path.write_text(contents + "\n", encoding="utf-8")
+
+
+def load_agent(path: Path) -> TrainedAgent:
+    with path.open(encoding="utf-8") as file:
+        data = json.load(file)
+
+    if not isinstance(data, dict) or any(
+        data.get(field) != expected for field, expected in MODEL_SCHEMA.items()
+    ):
+        raise ValueError("El archivo no coincide con el esquema de modelos de AgroMind.")
+
+    try:
+        config_data = data["config"]
+        config = TrainingConfig(
+            **{**config_data, "algorithm": Algorithm(config_data["algorithm"])}
+        )
+        table = QTable.from_rows(data["q_values"])
+    except (KeyError, TypeError, ValueError, OverflowError) as error:
+        raise ValueError(f"El modelo contiene datos inválidos. {error}") from error
+
+    return TrainedAgent(config, table)

@@ -1,11 +1,8 @@
 """Estrategias de referencia para la comparación de agentes."""
 
 import random
-from collections.abc import Callable
 
-from agromind.environment import Action, Observation
-
-Policy = Callable[[Observation], Action]
+from agromind.environment import Action, Observation, Policy
 
 
 def random_policy(climate_seed: int) -> Policy:
