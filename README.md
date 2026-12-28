@@ -23,8 +23,8 @@ En **Evaluación** podés comparar los cinco agentes con las 100 semillas de pru
 
 | Manual | Contenido |
 | --- | --- |
-| [Manual_Tecnico_AgroMind.pdf](docs/Manual_Tecnico_AgroMind.pdf) | Arquitectura, ecuaciones, agentes, pruebas, resultados y gráficas. |
-| [Manual_Usuario_AgroMind.pdf](docs/Manual_Usuario_AgroMind.pdf) | Instalación, simulación, entrenamiento, carga y evaluación. |
+| [Manual_Tecnico_AgroMind.md](docs/Manual_Tecnico_AgroMind.md) | Arquitectura, ecuaciones, pruebas, resultados y capturas de la aplicación. |
+| [Manual_Usuario_AgroMind.md](docs/Manual_Usuario_AgroMind.md) | Instalación, simulación, entrenamiento, carga y evaluación con capturas. |
 
 ## Verificar el simulador
 
